@@ -4,7 +4,7 @@ street-level camera, shaded like GitHub's viewer (one matte slate material,
 light from the camera).
 
   /Applications/Blender.app/Contents/MacOS/Blender -b -P render_preview.py -- \
-      plop_shibuya.stl preview.png [--up z|y] [--view street|sign|orbit]
+      plop_shibuya.stl preview.png [--up z|y] [--view github|street|sign|orbit]
 """
 import math
 import sys
@@ -33,7 +33,20 @@ cam_data = bpy.data.cameras.new("cam")
 cam = bpy.data.objects.new("cam", cam_data)
 scene.collection.objects.link(cam)
 scene.camera = cam
-if view == "street":
+if view == "github":
+    # Mirror GitHub's viewscreen STL viewer (3dMarkdown JS): PerspectiveCamera
+    # fov 50 (vertical), target = bounding-box centre, distance = 5 x bounding-
+    # sphere radius along (0, -1/2, 1), up = +Y, 582x500 iframe.
+    me = obj.data
+    vs = [obj.matrix_world @ v.co for v in me.vertices]
+    c = (lo + hi) / 2
+    r = max((v - c).length for v in vs)
+    cam_data.sensor_fit = "VERTICAL"
+    cam_data.angle_y = math.radians(50)
+    target = c
+    cam.location = c + Vector((0.0, -0.5, 1.0)).normalized() * 5 * r
+    scene.render.resolution_x, scene.render.resolution_y = 582, 500
+elif view == "street":
     cam_data.lens = 14
     cam.location = Vector((1.5, -30.0, 2.2)) * scale
     target = Vector((2.0, 10.0, 19.0)) * scale
@@ -45,7 +58,18 @@ else:
     cam_data.lens = 24
     cam.location = Vector((-55.0, -75.0, 45.0)) * scale
     target = Vector((0.0, 8.0, 14.0)) * scale
-cam.rotation_euler = (target - cam.location).to_track_quat("-Z", "Y").to_euler()
+if view == "github":
+    from mathutils import Matrix
+    fwd = (target - cam.location).normalized()
+    right = fwd.cross(Vector((0.0, 1.0, 0.0))).normalized()
+    upv = right.cross(fwd)
+    cam.matrix_world = Matrix((
+        (right.x, upv.x, -fwd.x, cam.location.x),
+        (right.y, upv.y, -fwd.y, cam.location.y),
+        (right.z, upv.z, -fwd.z, cam.location.z),
+        (0, 0, 0, 1)))
+else:
+    cam.rotation_euler = (target - cam.location).to_track_quat("-Z", "Y").to_euler()
 cam_data.clip_end = 10000 * scale
 
 scene.render.engine = "BLENDER_WORKBENCH"
@@ -57,8 +81,9 @@ shading.show_cavity = False
 world = bpy.data.worlds.new("w")
 scene.world = world
 world.color = (0.05, 0.05, 0.06)
-scene.render.resolution_x = 1360
-scene.render.resolution_y = 765
+if view != "github":
+    scene.render.resolution_x = 1360
+    scene.render.resolution_y = 765
 scene.render.filepath = out_path
 bpy.ops.render.render(write_still=True)
 print(f"[preview] wrote {out_path}")
