@@ -280,22 +280,22 @@ def offset_poly(poly, d):
     return out
 
 
-def build_sign(mesh, y_plane, scale=1.15):
+def build_sign(mesh, y_plane, scale=1.7):
     """Outlined double-tube neon PLOP: outer glass tube on every outline and
     a thinner inline tube inset into the stroke body, standing proud toward
     the viewer. Baseline rises left->right like the reference."""
-    glyphs = [(GLYPH_P, -12.4, 19.4, 1.00), (GLYPH_L, -6.0, 20.2, 1.00),
-              (GLYPH_O, 0.2, 21.0, 1.02), (GLYPH_P, 6.4, 21.6, 1.10)]
+    glyphs = [(GLYPH_P, -18.5, 18.6, 1.00), (GLYPH_L, -9.0, 19.6, 1.00),
+              (GLYPH_O, 0.5, 20.6, 1.02), (GLYPH_P, 10.0, 21.4, 1.10)]
     for polys, gx, gz, gs in glyphs:
         s = scale * gs
         for pi, poly in enumerate(polys):
             P = [(x * s, z * s) for x, z in poly]
-            mesh.tube_xz(P, y_plane, 0.24, 6, closed=True, x0=gx, z0=gz)
+            mesh.tube_xz(P, y_plane, 0.34, 6, closed=True, x0=gx, z0=gz)
             # outer outline: inset inward; counters: inset outward into body
             if pi > 0:
                 continue  # counters: outer tube only (budget)
-            inline = offset_poly(P, 0.42)
-            mesh.tube_xz(inline, y_plane - 0.22, 0.13, 3, closed=True, x0=gx, z0=gz)
+            inline = offset_poly(P, 0.6)
+            mesh.tube_xz(inline, y_plane - 0.3, 0.18, 3, closed=True, x0=gx, z0=gz)
 
 
 # --------------------------------------------------------------------------
@@ -398,29 +398,29 @@ def build_scene():
     facade_grid_x(m, 5, 19, 4.2, 17, -11.0, 2.0, 2.6, -1)
 
     # upper set-back louvered section behind the sign
-    m.box(0, 13.5, 26.0, 22, 9, 18, skip=("-z",))
+    m.box(0, 13.5, 27.5, 22, 9, 21, skip=("-z",))
     for k in range(18):                                       # angled louvers
-        z = 17.6 + k * 0.96
+        z = 17.6 + k * 1.15
         m.box(0, 8.75, z, 21.6, 0.7, 0.12, pitch=0.6, skip=("-x", "+x", "+y"))
 
     # ---- open steel scaffold carrying the sign ------------------------------
     ys = 6.2
-    for x in range(-13, 15, 2):
-        m.box(x, ys, 26.0, 0.2, 0.2, 17.0, skip=("-z", "+y"))
-        if x % 4 == 1:
-            m.box(x, (ys + 9.0) / 2, 32.0, 0.16, 9.0 - ys, 0.16, skip=("-x", "+x"))  # tie-back
-    for z in (17.4, 20.6, 23.8, 27.0, 30.2, 34.4):
-        m.box(0.0, ys, z, 26.4, 0.18, 0.18, skip=("-x", "+x"))
+    for x in range(-19, 21, 2):
+        m.box(x, ys, 27.7, 0.24, 0.24, 20.6, skip=("-z", "+y"))
+        if x % 4 == 1 and -11 <= x <= 11:
+            m.box(x, (ys + 9.0) / 2, 36.0, 0.16, 9.0 - ys, 0.16, skip=("-x", "+x"))  # tie-back
+    for z in (17.4, 21.4, 25.4, 29.4, 33.4, 37.8):
+        m.box(0.0, ys, z, 38.4, 0.2, 0.2, skip=("-x", "+x"))
     # X-bracing diagonals as thin tubes (cheaper than rotated boxes)
-    for x in range(-12, 12, 4):
+    for x in range(-19, 19, 4):
         for z in (17.4,):
-            m.tube3d([(x, ys + 0.1, z), (x + 4, ys + 0.1, z + 6.4)], 0.08, 3)
-            m.tube3d([(x + 4, ys + 0.1, z), (x, ys + 0.1, z + 6.4)], 0.08, 3)
+            m.tube3d([(x, ys + 0.1, z), (x + 4, ys + 0.1, z + 8.0)], 0.09, 3)
+            m.tube3d([(x + 4, ys + 0.1, z), (x, ys + 0.1, z + 8.0)], 0.09, 3)
 
     # ---- PLOP neon sign ------------------------------------------------------
     build_sign(m, y_plane=ys - 0.7)
-    for x in (-10.6, -4.2, 2.2, 8.6):                          # stand-off brackets
-        for z in (24.0,):
+    for x in (-15.6, -6.0, 3.6, 13.6):                          # stand-off brackets
+        for z in (27.0,):
             m.box(x, ys - 0.35, z, 0.12, 0.7, 0.12, skip=("+y",))
 
     # ---- background towers --------------------------------------------------
@@ -474,13 +474,13 @@ def build_scene():
         car(m, x, y, yaw)
 
     # ---- flying cars ------------------------------------------------------
-    spinner(m, -11.0, -3.0, 21.5, -0.25, 1.0)
-    spinner(m, 18.0, 1.0, 24.0, 2.9, 0.95)
+    spinner(m, -15.0, -4.0, 14.5, -0.25, 1.0)
+    spinner(m, 17.0, -3.0, 15.5, 2.9, 0.95)
     spinner(m, 23.0, 10.0, 17.0, 3.0, 0.6)
 
     # ---- pedestrians with umbrellas + puddle ripples -----------------------
     crowd = []
-    for i in range(20):
+    for i in range(18):
         x = -20 + next(rnd) * 40
         y = -17 + next(rnd) * 22
         if abs(x) < 1.5 and y < -14:   # keep the near-centre view open
@@ -496,12 +496,12 @@ def build_scene():
     # ---- rain streaks (thin open triangular prisms, slanted) ----------------
     rain = lcg(4242)
     placed = 0
-    while placed < 22:
+    while placed < 12:
         x = -24 + next(rain) * 48
         y = -18 + next(rain) * 34
         z = 2 + next(rain) * 38
         # keep the sign readable: no streaks right in front of the letters
-        if -12.5 < x < 12.5 and -6 < y < 6.5 and 18.5 < z < 32.5:
+        if -20 < x < 20 and -8 < y < 6.5 and 17 < z < 39:
             continue
         top = (x - 0.25, y, z + 1.6)
         m.prism((x, y, z), top, 0.05, 3, cap_bottom=False, cap_top=False)
