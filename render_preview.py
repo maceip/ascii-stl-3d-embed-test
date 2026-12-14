@@ -34,17 +34,19 @@ cam = bpy.data.objects.new("cam", cam_data)
 scene.collection.objects.link(cam)
 scene.camera = cam
 if view == "github":
-    # Mirror GitHub's viewscreen STL viewer (3dMarkdown JS): PerspectiveCamera
-    # fov 50 (vertical), target = bounding-box centre, distance = 5 x bounding-
-    # sphere radius along (0, -1/2, 1), up = +Y, 582x500 iframe.
+    # Mirror GitHub's viewscreen STL viewer (3dMarkdown bundle): it re-seats the
+    # geometry with x/y centred and min z = 0, places a fov-50 camera at
+    # (0, -1/2, 1).normalised * 5 * bounding-sphere radius in THOSE coordinates
+    # (not relative to the centre), and looks at the bounding-box centre.
     me = obj.data
     vs = [obj.matrix_world @ v.co for v in me.vertices]
     c = (lo + hi) / 2
     r = max((v - c).length for v in vs)
+    seat = Vector((c.x, c.y, lo.z))
     cam_data.sensor_fit = "VERTICAL"
     cam_data.angle_y = math.radians(50)
     target = c
-    cam.location = c + Vector((0.0, -0.5, 1.0)).normalized() * 5 * r
+    cam.location = seat + Vector((0.0, -0.5, 1.0)).normalized() * 5 * r
     scene.render.resolution_x, scene.render.resolution_y = 582, 500
 elif view == "street":
     cam_data.lens = 14

@@ -280,12 +280,12 @@ def offset_poly(poly, d):
     return out
 
 
-def build_sign(mesh, y_plane, scale=1.7):
+def build_sign(mesh, y_plane, scale=1.62):
     """Outlined double-tube neon PLOP: outer glass tube on every outline and
     a thinner inline tube inset into the stroke body, standing proud toward
     the viewer. Baseline rises left->right like the reference."""
-    glyphs = [(GLYPH_P, -18.5, 18.6, 1.00), (GLYPH_L, -9.0, 19.6, 1.00),
-              (GLYPH_O, 0.5, 20.6, 1.02), (GLYPH_P, 10.0, 21.4, 1.10)]
+    glyphs = [(GLYPH_P, -17.6, 18.4, 1.00), (GLYPH_L, -8.6, 19.3, 1.00),
+              (GLYPH_O, 0.4, 20.2, 1.02), (GLYPH_P, 9.4, 20.9, 1.10)]
     for polys, gx, gz, gs in glyphs:
         s = scale * gs
         for pi, poly in enumerate(polys):
@@ -370,139 +370,142 @@ def spinner(m, x, y, z, yaw, s=1.0):
         m.prism((px, py, z - 0.65 * s), (px, py, z - 0.25 * s), 0.38 * s, 5, cap_top=False)
 
 
+# Everything lives inside one sphere: GitHub's viewer puts its camera at
+# 5 x the model's bounding-sphere radius (measured to the farthest vertex),
+# so a round "snow-globe" composition fills the frame ~1.4x more than a
+# rectangular block of the same content.
+GLOBE_C = (0.0, 7.0, 20.0)
+GLOBE_R = 26.0
+
+
+def ground_r(z=0.0):
+    """Radius of the globe's horizontal cross-section at height z."""
+    return math.sqrt(max(GLOBE_R ** 2 - (z - GLOBE_C[2]) ** 2, 0.0))
+
+
 def build_scene():
     m = Mesh()
     rnd = lcg(1337)
+    cx, cy, _ = GLOBE_C
+    gr = ground_r(-0.8) - 0.1
 
-    # Compact footprint (x +-23, y -8..22): GitHub's viewer frames the whole
-    # bounding sphere (camera at 5x radius, 50 deg fov), so every unit of
-    # width/depth beyond the sign shrinks the sign on screen.
-    # ---- ground: street slab + raised sidewalks ---------------------------
-    m.box(0, 7, -0.4, 46, 30, 0.8, skip=("-z",))
-    m.box(0, 12, 0.15, 26, 14, 0.3, skip=("-z",))      # hero corner sidewalk
-    m.box(-20.5, 8, 0.15, 5, 28, 0.3, skip=("-z",))    # left sidewalk
-    m.box(20.5, 8, 0.15, 5, 28, 0.3, skip=("-z",))     # right sidewalk
+    # ---- round street plinth ---------------------------------------------
+    m.prism((cx, cy, -0.8), (cx, cy, 0.0), gr, 20)
+    m.prism((cx, cy + 4.0, 0.0), (cx, cy + 4.0, 0.3), 11.0, 12, cap_bottom=False)  # corner sidewalk
 
-    # ---- scramble crosswalks (low gable ridges)----------------
-    for i in range(-8, 9):                               # middle, across x
-        m.ridge(i * 1.35, 0.4, 0.0, 3.6, 0.7, 0.07)
-    for i in range(-4, 5):                               # left & right side
-        for sx in (-15.0, 15.0):
-            m.ridge(sx, i * 1.3 + 9.5, 0.0, 4.0, 0.7, 0.07, yaw=math.pi / 2)
-    for i in range(-4, 5):                               # foreground diagonals
-        m.ridge(-11 + i * 1.0, -5.2 - i * 0.55, 0.0, 3.6, 0.62, 0.07, yaw=-0.92)
-        m.ridge(11 + i * 1.0, -5.2 + i * 0.55, 0.0, 3.6, 0.62, 0.07, yaw=0.92)
+    # ---- scramble crosswalks (low gable ridges) --------------------------
+    for i in range(-7, 8):                               # main crossing
+        m.ridge(i * 1.35, 0.6, 0.0, 3.4, 0.7, 0.07)
+    for i in range(-3, 4):                               # side crossings
+        for sx in (-12.0, 12.0):
+            m.ridge(sx, i * 1.3 + 7.0, 0.0, 3.0, 0.7, 0.07, yaw=math.pi / 2)
+    for i in range(-3, 4):                               # foreground diagonals
+        m.ridge(-7 + i * 0.95, -4.6 - i * 0.5, 0.0, 3.0, 0.6, 0.07, yaw=-0.92)
+        m.ridge(7 + i * 0.95, -4.6 + i * 0.5, 0.0, 3.0, 0.6, 0.07, yaw=0.92)
 
     # ---- hero corner block --------------------------------------------------
-    m.box(0, 12, 8.5, 22, 14, 17, skip=("-z",))
+    m.box(0, 11, 8.5, 22, 12, 17, skip=("-z",))
     m.box(0, 4.85, 1.9, 21.6, 0.3, 3.4, skip=("+y", "-z"))   # storefront glass, recessed
     m.box(0, 4.6, 3.9, 22.4, 0.8, 0.5)                       # awning ledge
     facade_grid(m, -11, 11, 4.2, 17, 5.0, 2.0, 2.6)
-    facade_grid_x(m, 5, 19, 4.2, 17, -11.0, 2.0, 2.6, -1)
 
-    # upper set-back louvered section behind the sign
-    m.box(0, 13.5, 27.5, 22, 9, 21, skip=("-z",))
-    for k in range(18):                                       # angled louvers
-        z = 17.6 + k * 1.15
-        m.box(0, 8.75, z, 21.6, 0.7, 0.12, pitch=0.6, skip=("-x", "+x", "+y"))
+    # upper set-back section: no flat face toward the camera, only steep
+    # overlapping louvers, so the neon tubes read bright against dark slats
+    m.box(0, 13.5, 27.0, 22, 7, 20, skip=("-z", "-y"))
+    for k in range(20):
+        z = 17.4 + k * 1.0
+        m.box(0, 10.4, z, 21.8, 1.5, 0.1, pitch=1.05, skip=("-x", "+x", "+y"))
 
     # ---- open steel scaffold carrying the sign ------------------------------
     ys = 6.2
-    for x in range(-19, 21, 2):
-        m.box(x, ys, 27.7, 0.24, 0.24, 20.6, skip=("-z", "+y"))
+    for x in range(-17, 19, 2):
+        m.box(x, ys, 27.2, 0.24, 0.24, 19.6, skip=("-z", "+y"))
         if x % 4 == 1 and -11 <= x <= 11:
-            m.box(x, (ys + 9.0) / 2, 36.0, 0.16, 9.0 - ys, 0.16, skip=("-x", "+x"))  # tie-back
-    for z in (17.4, 21.4, 25.4, 29.4, 33.4, 37.8):
-        m.box(0.0, ys, z, 38.4, 0.2, 0.2, skip=("-x", "+x"))
-    # X-bracing diagonals as thin tubes (cheaper than rotated boxes)
-    for x in range(-19, 19, 4):
-        for z in (17.4,):
-            m.tube3d([(x, ys + 0.1, z), (x + 4, ys + 0.1, z + 8.0)], 0.09, 3)
-            m.tube3d([(x + 4, ys + 0.1, z), (x, ys + 0.1, z + 8.0)], 0.09, 3)
+            m.box(x, (ys + 10.0) / 2, 35.0, 0.16, 10.0 - ys, 0.16, skip=("-x", "+x"))  # tie-back
+    for z in (17.4, 21.4, 25.4, 29.4, 33.4, 37.0):
+        m.box(0.0, ys, z, 34.4, 0.2, 0.2, skip=("-x", "+x"))
+    for x in range(-17, 17, 4):                           # X-bracing
+        m.tube3d([(x, ys + 0.1, 17.4), (x + 4, ys + 0.1, 25.4)], 0.09, 3)
+        m.tube3d([(x + 4, ys + 0.1, 17.4), (x, ys + 0.1, 25.4)], 0.09, 3)
 
     # ---- PLOP neon sign ------------------------------------------------------
     build_sign(m, y_plane=ys - 0.7)
-    for x in (-15.6, -6.0, 3.6, 13.6):                          # stand-off brackets
-        for z in (27.0,):
-            m.box(x, ys - 0.35, z, 0.12, 0.7, 0.12, skip=("+y",))
+    for x in (-15.6, -6.0, 3.6, 13.6):                     # stand-off brackets
+        m.box(x, ys - 0.35, 27.0, 0.12, 0.7, 0.12, skip=("+y",))
 
-    # ---- background towers --------------------------------------------------
-    m.box(6, 17.5, 22, 14, 9, 44, skip=("-z",))               # centre-right tall tower
-    facade_grid(m, -1, 13, 38, 44, 13.0, 2.0, 2.0, depth=0.3)
-    m.box(-12, 19, 19, 10, 6, 38, skip=("-z",))               # centre-left tower
-    facade_grid(m, -17, -7, 12, 38, 16.0, 2.0, 3.0, depth=0.3)
+    # ---- background towers (tops kept inside the globe) ---------------------
+    m.box(5.75, 16.0, 19.5, 11.5, 6, 39, skip=("-z",))             # centre-right tall tower
+    facade_grid(m, 0, 11.5, 36, 39, 13.0, 2.0, 1.5, depth=0.3)
+    m.box(-8, 16.25, 18, 8, 4.5, 36, skip=("-z",))                 # centre-left tower
+    facade_grid(m, -12, -4, 9, 36, 14.0, 1.8, 3.0, depth=0.3)
 
     # ---- left canyon building with blade signs ------------------------------
-    m.box(-21.5, 6, 20, 3, 24, 40, skip=("-z",))
-    facade_grid_x(m, -6, 18, 2, 40, -20.0, 2.6, 4.0, 1, depth=0.3)
-    for i, (y, z0, h) in enumerate(((-4.0, 5, 8), (1.0, 8, 8))):
-        m.box(-19.2, y, z0 + h / 2, 1.3, 0.35, h)
-        m.box(-19.6, y, z0 + h - 0.2, 0.8, 0.12, 0.12, skip=("-x",))  # bracket
+    m.box(-13.8, 9.75, 18, 3.0, 5.5, 36, skip=("-z",))
+    facade_grid_x(m, 7, 12.5, 2, 36, -12.3, 2.5, 3.6, 1, depth=0.3)
+    for y, z0, h in ((8.0, 5, 7), (11.5, 9, 6)):
+        m.box(-11.7, y, z0 + h / 2, 1.1, 0.3, h)
 
     # ---- right rounded tower with ledges + blade signs ----------------------
-    m.prism((19.5, 13, 0), (19.5, 13, 42), 3.5, 8, cap_bottom=False)
-    for z in range(6, 42, 7):
-        m.prism((19.5, 13, z), (19.5, 13, z + 0.5), 3.9, 8, cap_top=False)
-    for i, (y, z0, h) in enumerate(((-3.0, 5, 8), (2.0, 8, 7))):
-        m.box(19.6, y, z0 + h / 2, 1.3, 0.35, h)
-    m.box(20.5, -2, 6, 5, 8, 12, skip=("-z",))                # low right corner shop
+    m.prism((12.8, 10.5, 0), (12.8, 10.5, 38), 2.6, 8, cap_bottom=False)
+    for z in range(6, 38, 6):
+        m.prism((12.8, 10.5, z), (12.8, 10.5, z + 0.5), 2.95, 8, cap_top=False)
+    for y, z0, h in ((4.5, 5, 7),):
+        m.box(11.6, y, z0 + h / 2, 1.1, 0.3, h)
 
     # ---- traffic lights, lamps -------------------------------------------
-    for (x, y, arm) in ((-13.5, -3.5, 1), (16.5, -3.5, -1), (-3.0, 5.4, 1), (9.0, 5.4, -1)):
-        m.prism((x, y, 0), (x, y, 9.0), 0.16, 6, cap_bottom=False)
-        m.box(x + arm * 2.0, y, 8.6, 4.0, 0.14, 0.14)
-        m.box(x + arm * 3.8, y - 0.2, 8.3, 1.8, 0.45, 0.55)      # signal head
-    for (x, y) in ((-17.5, -6.5), (17.0, -7.0), (-17.5, 16.0), (16.5, 16.0)):
-        m.prism((x, y, 0), (x, y, 7.0), 0.11, 5, cap_bottom=False)
-        m.prism((x, y, 7.0), (x, y, 7.6), 0.42, 4)               # lamp head
+    for (x, y, arm) in ((-10.5, -2.5, 1), (10.5, -2.5, -1)):
+        m.prism((x, y, 0), (x, y, 8.0), 0.16, 6, cap_bottom=False)
+        m.box(x + arm * 1.8, y, 7.6, 3.6, 0.14, 0.14)
+        m.box(x + arm * 3.2, y - 0.2, 7.3, 1.6, 0.45, 0.55)      # signal head
+    for (x, y) in ((-12.5, -1.5), (12.5, -1.5), (-6.0, -7.5), (6.0, -7.5)):
+        m.prism((x, y, 0), (x, y, 6.0), 0.11, 5, cap_bottom=False)
+        m.prism((x, y, 6.0), (x, y, 6.5), 0.4, 4)               # lamp head
 
-    # ---- overhead wires sagging across the canyon --------------------------
-    wires = [((-20, -2, 39), (6, 13, 43)), ((-20, 0, 38.5), (16, 13, 41)),
-             ((-20, 3, 16), (-7, 16, 22)), ((16, 10, 39), (-7, 16, 37)),
-             ((-13.5, -3.5, 9), (-20, -5, 14))]
+    # ---- overhead wires ----------------------------------------------------
+    wires = [((-12.3, 8, 30), (10.2, 10.5, 33)), ((-12.3, 11, 33), (2, 13, 38.5)),
+             ((-10.5, -2.5, 8), (-12.3, 8, 14)), ((10.5, -2.5, 8), (10.2, 9, 16))]
     for a, b in wires:
         pts = []
         for k in range(6):
             t = k / 5
             p = add(mul(a, 1 - t), mul(b, t))
-            pts.append((p[0], p[1], p[2] - 2.2 * 4 * t * (1 - t)))
+            pts.append((p[0], p[1], p[2] - 1.6 * 4 * t * (1 - t)))
         m.tube3d(pts, 0.05, 3)
 
     # ---- traffic ------------------------------------------------------------
-    for x, y, yaw in ((-6.5, 3.0, 0.0), (6.0, 2.4, math.pi), (15.5, 5.5, -0.1),
-                      (-15.5, 2.5, 0.05)):
+    for x, y, yaw in ((-5.5, 2.8, 0.0), (5.5, 2.2, math.pi), (-11.0, 7.5, math.pi / 2)):
         car(m, x, y, yaw)
 
     # ---- flying cars ------------------------------------------------------
-    spinner(m, -14.0, -4.0, 14.5, -0.25, 1.0)
-    spinner(m, 14.5, -3.0, 15.5, 2.9, 0.95)
-    spinner(m, 15.0, 9.0, 40.0, 3.0, 0.6)
+    spinner(m, -13.0, -3.0, 13.5, -0.25, 0.9)
+    spinner(m, 13.0, -2.0, 14.5, 2.9, 0.85)
+    spinner(m, 10.0, 12.0, 39.0, 3.0, 0.55)
 
     # ---- pedestrians with umbrellas + puddle ripples -----------------------
     crowd = []
-    for i in range(22):
-        x = -18 + next(rnd) * 36
-        y = -7 + next(rnd) * 10
-        crowd.append((x, y))
+    while len(crowd) < 24:
+        x = -12 + next(rnd) * 24
+        y = -7.5 + next(rnd) * 9.5
+        if math.hypot(x - cx, y - cy) < gr - 1.2:
+            crowd.append((x, y))
     for i, (x, y) in enumerate(crowd):
         pedestrian(m, x, y, rnd, umbrella=(i % 4 != 0))
-    for (x, y, r) in ((-2.0, -5.5, 2.2), (6.0, -4.0, 1.6), (-8.0, -3.0, 1.5),
-                      (11.0, -6.0, 1.6)):
+    for (x, y, r) in ((-1.5, -4.5, 2.0), (5.0, -2.5, 1.4), (-6.5, -1.5, 1.3)):
         for k in range(2):
             m.ripple(x, y, 0.0, r * (0.55 + 0.45 * k), 0.12, 0.04, 6)
 
-    # ---- rain streaks (thin open triangular prisms, slanted) ----------------
+    # ---- rain streaks inside the globe, clear of the letters ---------------
     rain = lcg(4242)
     placed = 0
-    while placed < 24:
+    while placed < 30:
         x = -22 + next(rain) * 44
-        y = -7 + next(rain) * 20
+        y = -9 + next(rain) * 18
         z = 2 + next(rain) * 38
-        # keep the sign readable: no streaks right in front of the letters
-        if -20 < x < 20 and -8 < y < 6.5 and 17 < z < 39:
+        if math.dist((x, y, z), GLOBE_C) > GLOBE_R - 2.0:
             continue
-        top = (x - 0.25, y, z + 1.6)
-        m.prism((x, y, z), top, 0.05, 3, cap_bottom=False, cap_top=False)
+        if -19 < x < 19 and -9 < y < 7 and 17 < z < 38.5:
+            continue
+        m.prism((x, y, z), (x - 0.25, y, z + 1.6), 0.05, 3, cap_bottom=False, cap_top=False)
         placed += 1
     return m
 
@@ -519,19 +522,49 @@ def fmt_n(v):
     return "0" if s in ("", "-0", "-") else s
 
 
-def to_stl(tris, up="z", name="plop", tilt_deg=0.0, pivot=(0.0, 6.0, 0.0)):
+def tilt_points(tris, tilt_deg):
+    """Lean the scene back about X so its street-facing front (-Y) points at
+    a camera that looks down from tilt_deg above the horizon."""
+    if not tilt_deg:
+        return tris
+    ct, st = math.cos(math.radians(tilt_deg)), math.sin(math.radians(tilt_deg))
+    return [tuple((x, y * ct + z * st, -y * st + z * ct) for (x, y, z) in t) for t in tris]
+
+
+def github_camera(tris):
+    """Opening camera of GitHub's viewscreen STL viewer (3dMarkdown bundle):
+    geometry re-seated with x/y centred and min z = 0; bounding sphere about
+    the box centre (radius to the farthest vertex); camera at
+    (0, -1/2, 1).normalised * 5 * radius in those coordinates, looking at the
+    box centre, fov 50 deg. Returns (radius, elevation_deg, distance)."""
+    pts = [v for t in tris for v in t]
+    lo = [min(p[i] for p in pts) for i in range(3)]
+    hi = [max(p[i] for p in pts) for i in range(3)]
+    c = [(lo[i] + hi[i]) / 2 for i in range(3)]
+    r = max(math.dist(p, c) for p in pts)
+    d = 5 * r / math.sqrt(1.25)
+    cam = (0.0, -0.5 * d, 1.0 * d)                 # viewer coordinates
+    tgt = (0.0, 0.0, (hi[2] - lo[2]) / 2)
+    dy, dz = tgt[1] - cam[1], cam[2] - tgt[2]
+    return r, math.degrees(math.atan2(dz, dy)), math.hypot(dy, dz)
+
+
+def auto_tilt(tris, iters=6):
+    """Find the lean at which the scene's front faces GitHub's opening camera
+    head-on (the camera's elevation depends on the leaned geometry itself)."""
+    tilt = 63.43
+    for _ in range(iters):
+        _, elev, _ = github_camera(tilt_points(tris, tilt))
+        tilt = elev
+    return tilt
+
+
+def to_stl(tris, up="z", name="plop"):
     lines = [f"solid {name}"]
     kept = 0
-    ct, st = math.cos(math.radians(tilt_deg)), math.sin(math.radians(tilt_deg))
     for tri in tris:
         q = []
         for (x, y, z) in tri:
-            if tilt_deg:
-                # Lean the scene back about X so its street-facing front points
-                # up toward a camera that looks down from tilt_deg above.
-                y, z = y - pivot[1], z - pivot[2]
-                y, z = y * ct + z * st, -y * st + z * ct
-                y, z = y + pivot[1], z + pivot[2]
             if up == "y":          # rotate -90 deg about X: (x,y,z)->(x,z,-y)
                 x, y, z = x, z, -y
             q.append((round(x * QUANT), round(y * QUANT), round(z * QUANT)))
@@ -556,14 +589,22 @@ def main(argv=None):
                     help="fail if the STL exceeds this many KiB (README cap ~512 KB)")
     ap.add_argument("--up", choices=("z", "y"), default="z",
                     help="up axis written to the file (GitHub's viewer treats z as up)")
-    ap.add_argument("--tilt", type=float, default=63.43,
-                    help="degrees to lean the scene back so GitHub's opening camera, which looks "
-                         "along (0, 1/2, -1), i.e. 63.43 deg down, sees the sign face-on "
-                         "(0 = level ground)")
+    ap.add_argument("--tilt", default="auto",
+                    help="degrees to lean the scene back toward GitHub's elevated opening camera; "
+                         "'auto' (default) solves for a head-on view of the sign, 0 = level ground")
     a = ap.parse_args(argv)
 
     mesh = build_scene()
-    text, kept = to_stl(mesh.tris, up=a.up, tilt_deg=a.tilt)
+    out_r = max(math.dist(v, GLOBE_C) for t in mesh.tris for v in t)
+    if out_r > GLOBE_R + 0.6:
+        print(f"WARNING: geometry reaches {out_r:.1f} from the globe centre (R={GLOBE_R})",
+              file=sys.stderr)
+    tilt = auto_tilt(mesh.tris) if a.tilt == "auto" else float(a.tilt)
+    tris = tilt_points(mesh.tris, tilt)
+    r, elev, dist = github_camera(tris)
+    print(f"Tilt {tilt:.2f} deg | GitHub camera: radius {r:.1f}, distance {dist:.1f} "
+          f"({dist / r:.2f} R), elevation {elev:.2f} deg")
+    text, kept = to_stl(tris, up=a.up)
     data = text.encode("ascii")
     kb = len(data) / 1024
     Path(a.out).write_bytes(data)
