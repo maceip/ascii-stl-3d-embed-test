@@ -426,8 +426,8 @@ def build_scene():
     while z < 37.0:
         y0 = 9.0 + (zig_d if k % 2 else 0.0)
         y1 = 9.0 + (0.0 if k % 2 else zig_d)
-        a0, a1 = (-11.0, y0, z), (11.0, y0, z)
-        b0, b1 = (-11.0, y1, z + zig_h), (11.0, y1, z + zig_h)
+        a0, a1 = (-17.6, y0, z), (17.6, y0, z)
+        b0, b1 = (-17.6, y1, z + zig_h), (17.6, y1, z + zig_h)
         m.quad(a0, a1, b1, b0)  # normal always toward -Y (the camera)
         z += zig_h
         k += 1
@@ -456,17 +456,17 @@ def build_scene():
     facade_grid(m, -12, -4, 9, 36, 14.0, 1.8, 3.0, depth=0.3)
 
     # ---- left canyon building with blade signs ------------------------------
-    m.box(-13.8, 9.75, 18, 3.0, 5.5, 36, skip=("-z",))
-    facade_grid_x(m, 7, 12.5, 2, 36, -12.3, 2.5, 3.6, 1, depth=0.3)
-    for y, z0, h in ((8.0, 5, 7), (11.5, 9, 6)):
-        m.box(-11.7, y, z0 + h / 2, 1.1, 0.3, h)
+    m.box(-13.0, 12.75, 18, 3.0, 3.5, 36, skip=("-z",))
+    facade_grid_x(m, 11, 14.5, 2, 36, -11.5, 1.75, 3.6, 1, depth=0.3)
+    for y, z0, h in ((11.8, 5, 7),):
+        m.box(-10.9, y, z0 + h / 2, 1.1, 0.3, h)
 
     # ---- right rounded tower with ledges + blade signs ----------------------
-    m.prism((12.8, 10.5, 0), (12.8, 10.5, 38), 2.6, 8, cap_bottom=False)
+    m.prism((12.8, 13.5, 0), (12.8, 13.5, 38), 2.6, 8, cap_bottom=False)
     for z in range(6, 38, 6):
-        m.prism((12.8, 10.5, z), (12.8, 10.5, z + 0.5), 2.95, 8, cap_top=False)
-    for y, z0, h in ((4.5, 5, 7),):
-        m.box(11.6, y, z0 + h / 2, 1.1, 0.3, h)
+        m.prism((12.8, 13.5, z), (12.8, 13.5, z + 0.5), 2.95, 8, cap_top=False)
+    for y, z0, h in ((10.0, 5, 7),):
+        m.box(11.8, y, z0 + h / 2, 1.1, 0.3, h)
 
     # ---- traffic lights, lamps -------------------------------------------
     for (x, y, arm) in ((-10.5, -2.5, 1), (10.5, -2.5, -1)):
@@ -478,8 +478,8 @@ def build_scene():
         m.prism((x, y, 6.0), (x, y, 6.5), 0.4, 4)               # lamp head
 
     # ---- overhead wires ----------------------------------------------------
-    wires = [((-12.3, 8, 30), (10.2, 10.5, 33)), ((-12.3, 11, 33), (2, 13, 38.5)),
-             ((-10.5, -2.5, 8), (-12.3, 8, 14)), ((10.5, -2.5, 8), (10.2, 9, 16))]
+    wires = [((-11.5, 12, 38.2), (10.2, 13.5, 38.2)), ((-11.5, 13.5, 36), (2, 13, 38.5)),
+             ((-10.5, -2.5, 8), (-11.5, 12, 14)), ((10.5, -2.5, 8), (10.2, 12, 16))]
     for a, b in wires:
         pts = []
         for k in range(6):
