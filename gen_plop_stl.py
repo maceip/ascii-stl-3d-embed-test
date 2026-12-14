@@ -424,11 +424,11 @@ def build_scene():
             m.box(x, ys - 0.35, z, 0.12, 0.7, 0.12, skip=("+y",))
 
     # ---- background towers --------------------------------------------------
-    m.box(6, 27, 33, 16, 12, 66, skip=("-z",))                # centre-right tall tower
-    facade_grid(m, -2, 14, 34, 66, 21.0, 2.0, 3.2, depth=0.3)
-    m.box(-14, 30, 25, 12, 10, 50, skip=("-z",))              # centre-left tower
-    facade_grid(m, -20, -8, 12, 50, 25.0, 2.0, 3.0, depth=0.3)
-    m.prism((-14, 30, 50), (-14, 30, 54), 0.15, 3)              # roof antenna
+    m.box(6, 27, 24, 16, 12, 48, skip=("-z",))                # centre-right tall tower
+    facade_grid(m, -2, 14, 34, 48, 21.0, 2.0, 2.4, depth=0.3)
+    m.box(-14, 30, 21, 12, 10, 42, skip=("-z",))              # centre-left tower
+    facade_grid(m, -20, -8, 12, 42, 25.0, 2.0, 3.0, depth=0.3)
+    m.prism((-14, 30, 42), (-14, 30, 46), 0.15, 3)              # roof antenna
 
     # ---- left canyon building with blade signs ------------------------------
     m.box(-30, 6, 22, 10, 26, 44, skip=("-z",))
@@ -521,12 +521,19 @@ def fmt_n(v):
     return "0" if s in ("", "-0", "-") else s
 
 
-def to_stl(tris, up="z", name="plop"):
+def to_stl(tris, up="z", name="plop", tilt_deg=0.0, pivot=(0.0, 6.0, 0.0)):
     lines = [f"solid {name}"]
     kept = 0
+    ct, st = math.cos(math.radians(tilt_deg)), math.sin(math.radians(tilt_deg))
     for tri in tris:
         q = []
         for (x, y, z) in tri:
+            if tilt_deg:
+                # Lean the scene back about X so its street-facing front points
+                # up toward a camera that looks down from tilt_deg above.
+                y, z = y - pivot[1], z - pivot[2]
+                y, z = y * ct + z * st, -y * st + z * ct
+                y, z = y + pivot[1], z + pivot[2]
             if up == "y":          # rotate -90 deg about X: (x,y,z)->(x,z,-y)
                 x, y, z = x, z, -y
             q.append((round(x * QUANT), round(y * QUANT), round(z * QUANT)))
@@ -549,12 +556,15 @@ def main(argv=None):
     ap.add_argument("--out", default="plop_shibuya.stl")
     ap.add_argument("--max-kb", type=float, default=470.0,
                     help="fail if the STL exceeds this many KiB (README cap ~512 KB)")
-    ap.add_argument("--up", choices=("z", "y"), default="y",
-                    help="up axis written to the file. y (default) faces the sign toward GitHub viewer's opening camera; z is the usual STL convention")
+    ap.add_argument("--up", choices=("z", "y"), default="z",
+                    help="up axis written to the file (GitHub's viewer treats z as up)")
+    ap.add_argument("--tilt", type=float, default=45.0,
+                    help="degrees to lean the scene back so GitHub's elevated opening camera "
+                         "sees the sign face-on (0 = level ground)")
     a = ap.parse_args(argv)
 
     mesh = build_scene()
-    text, kept = to_stl(mesh.tris, up=a.up)
+    text, kept = to_stl(mesh.tris, up=a.up, tilt_deg=a.tilt)
     data = text.encode("ascii")
     kb = len(data) / 1024
     Path(a.out).write_bytes(data)
