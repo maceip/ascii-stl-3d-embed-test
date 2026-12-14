@@ -29,7 +29,11 @@ import math
 import sys
 from pathlib import Path
 
-QUANT = 20  # output units per scene unit (coordinate precision = 0.05)
+QUANT = 60  # output units per scene unit. Large on purpose: GitHub's viewer
+# draws a fixed <=1000-unit dark wireframe floor grid under the model, so at
+# this scale (radius ~1650 units) the grid shrinks to a patch hidden under the
+# plinth. Kept below radius ~1890 so the whole model stays inside the viewer's
+# 10000-unit far clipping plane (camera sits ~4.3 radii away).
 
 
 # --------------------------------------------------------------------------
@@ -409,12 +413,24 @@ def build_scene():
     m.box(0, 4.6, 3.9, 22.4, 0.8, 0.5)                       # awning ledge
     facade_grid(m, -11, 11, 4.2, 17, 5.0, 2.0, 2.6)
 
-    # upper set-back section: no flat face toward the camera, only steep
-    # overlapping louvers, so the neon tubes read bright against dark slats
-    m.box(0, 13.5, 27.0, 22, 7, 20, skip=("-z", "-y"))
-    for k in range(20):
-        z = 17.4 + k * 1.0
-        m.box(0, 10.4, z, 21.8, 1.5, 0.1, pitch=1.05, skip=("-x", "+x", "+y"))
+    # upper set-back section. GitHub's viewer lights the model from the
+    # camera, so faces pointing at the viewer glare white. Behind the sign
+    # there is no such face: a horizontal zig-zag skin whose panels sit ~70
+    # deg off the view axis renders dark, and the tube crests (which face the
+    # camera) read as the brightest thing on screen.
+    m.box(0, 14.5, 27.0, 22, 5, 20, skip=("-z", "-y"))
+    zig_h = 0.55
+    zig_d = zig_h / math.tan(math.radians(20))
+    z = 17.2
+    k = 0
+    while z < 37.0:
+        y0 = 9.0 + (zig_d if k % 2 else 0.0)
+        y1 = 9.0 + (0.0 if k % 2 else zig_d)
+        a0, a1 = (-11.0, y0, z), (11.0, y0, z)
+        b0, b1 = (-11.0, y1, z + zig_h), (11.0, y1, z + zig_h)
+        m.quad(a0, a1, b1, b0)  # normal always toward -Y (the camera)
+        z += zig_h
+        k += 1
 
     # ---- open steel scaffold carrying the sign ------------------------------
     ys = 6.2
@@ -483,7 +499,7 @@ def build_scene():
 
     # ---- pedestrians with umbrellas + puddle ripples -----------------------
     crowd = []
-    while len(crowd) < 24:
+    while len(crowd) < 20:
         x = -12 + next(rnd) * 24
         y = -7.5 + next(rnd) * 9.5
         if math.hypot(x - cx, y - cy) < gr - 1.2:
@@ -497,7 +513,7 @@ def build_scene():
     # ---- rain streaks inside the globe, clear of the letters ---------------
     rain = lcg(4242)
     placed = 0
-    while placed < 30:
+    while placed < 22:
         x = -22 + next(rain) * 44
         y = -9 + next(rain) * 18
         z = 2 + next(rain) * 38
@@ -562,6 +578,11 @@ def auto_tilt(tris, iters=6):
 def to_stl(tris, up="z", name="plop"):
     lines = [f"solid {name}"]
     kept = 0
+    # The viewer re-centres x/y and re-seats z itself, so shift the model to
+    # its own bounding-box centre first: smaller numbers, fewer bytes.
+    pts = [v for t in tris for v in t]
+    off = [(min(p[i] for p in pts) + max(p[i] for p in pts)) / 2 for i in range(3)]
+    tris = [tuple((x - off[0], y - off[1], z - off[2]) for (x, y, z) in t) for t in tris]
     for tri in tris:
         q = []
         for (x, y, z) in tri:

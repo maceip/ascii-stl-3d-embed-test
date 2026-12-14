@@ -74,15 +74,56 @@ else:
     cam.rotation_euler = (target - cam.location).to_track_quat("-Z", "Y").to_euler()
 cam_data.clip_end = 10000 * scale
 
-scene.render.engine = "BLENDER_WORKBENCH"
-shading = scene.display.shading
-shading.light = "STUDIO"
-shading.color_type = "SINGLE"
-shading.single_color = (0.36, 0.42, 0.52)
-shading.show_cavity = False
-world = bpy.data.worlds.new("w")
-scene.world = world
-world.color = (0.05, 0.05, 0.06)
+if view == "github":
+    # Light like the viewer: one white light at the camera + dim ambient,
+    # Phong-ish blue (#4183C4) material, and its dark wireframe floor grid
+    # (PlaneGeometry 10n x 10n units, n = min(ceil(2.2 r / 10) + 10, 100), at min z).
+    for eng in ("BLENDER_EEVEE_NEXT", "BLENDER_EEVEE"):
+        try:
+            scene.render.engine = eng
+            break
+        except TypeError:
+            pass
+    mat = bpy.data.materials.new("gh")
+    mat.use_nodes = True
+    bsdf = next(n for n in mat.node_tree.nodes if n.type == "BSDF_PRINCIPLED")
+    bsdf.inputs["Base Color"].default_value = (0x41 / 255, 0x83 / 255, 0xC4 / 255, 1)
+    bsdf.inputs["Roughness"].default_value = 0.45
+    obj.data.materials.append(mat)
+    ld = bpy.data.lights.new("cam_light", "SUN")
+    ld.energy = 3.0
+    lo_ = bpy.data.objects.new("cam_light", ld)
+    scene.collection.objects.link(lo_)
+    lo_.matrix_world = cam.matrix_world
+    n = min(math.ceil(1.1 * 2 * r / 10) + 10, 100)
+    bpy.ops.mesh.primitive_grid_add(x_subdivisions=n, y_subdivisions=n, size=10 * n,
+                                    location=(seat.x, seat.y, seat.z - 0.001))
+    grid = bpy.context.active_object
+    wf = grid.modifiers.new("wf", "WIREFRAME")
+    wf.thickness = max(r / 900, 0.5)
+    gm = bpy.data.materials.new("grid")
+    gm.use_nodes = True
+    gb = next(n_ for n_ in gm.node_tree.nodes if n_.type == "BSDF_PRINCIPLED")
+    gb.inputs["Base Color"].default_value = (0.2, 0.2, 0.2, 1)
+    grid.data.materials.append(gm)
+    world = bpy.data.worlds.new("w")
+    scene.world = world
+    world.color = (1, 1, 1)
+    world.use_nodes = True
+    bg = next(n_ for n_ in world.node_tree.nodes if n_.type == "BACKGROUND")
+    bg.inputs["Color"].default_value = (1, 1, 1, 1)
+    bg.inputs["Strength"].default_value = 0.25
+    scene.view_settings.view_transform = "Standard"
+else:
+    scene.render.engine = "BLENDER_WORKBENCH"
+    shading = scene.display.shading
+    shading.light = "STUDIO"
+    shading.color_type = "SINGLE"
+    shading.single_color = (0.36, 0.42, 0.52)
+    shading.show_cavity = False
+    world = bpy.data.worlds.new("w")
+    scene.world = world
+    world.color = (0.05, 0.05, 0.06)
 if view != "github":
     scene.render.resolution_x = 1360
     scene.render.resolution_y = 765
