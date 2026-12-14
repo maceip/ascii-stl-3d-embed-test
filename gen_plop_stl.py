@@ -32,12 +32,12 @@ from pathlib import Path
 # Output scale and precision. GitHub's viewer uses a fixed near plane of 0.01
 # file units, so depth-buffer precision near the model is roughly
 # (4.3 * radius)^2 / (0.01 * 2^24) file units: it gets worse as the model gets
-# bigger in file units. At SCALE = 2 (radius ~55 units) that is ~0.16 scene
-# units, fine enough to keep the inner neon tube (0.3 in front of the outer
-# tube) and the dark backdrop from z-fighting. One decimal = 0.05 precision.
-# (A large scale would also shrink the viewer's fixed 10-unit floor grid, but
-# it breaks depth sorting, so the grid stays: sparse lines ~5 units apart.)
-SCALE = 2
+# bigger in file units. At SCALE = 1 (radius ~28 units) that is ~0.08 units,
+# fine enough that the inner neon tube (0.3 in front of the outer tube) and
+# the dark backdrop never z-fight. The viewer also draws a floor grid with
+# 10-unit cells sized from the radius; at this scale it is sparse (~17 lines).
+# One decimal = 0.1 precision; triangles that collapse are dropped.
+SCALE = 1
 COORD_DECIMALS = 1
 
 
