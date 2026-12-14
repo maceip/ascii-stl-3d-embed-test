@@ -496,7 +496,7 @@ def build_scene():
     # ---- rain streaks (thin open triangular prisms, slanted) ----------------
     rain = lcg(4242)
     placed = 0
-    while placed < 30:
+    while placed < 22:
         x = -24 + next(rain) * 48
         y = -18 + next(rain) * 34
         z = 2 + next(rain) * 38
@@ -549,8 +549,8 @@ def main(argv=None):
     ap.add_argument("--out", default="plop_shibuya.stl")
     ap.add_argument("--max-kb", type=float, default=470.0,
                     help="fail if the STL exceeds this many KiB (README cap ~512 KB)")
-    ap.add_argument("--up", choices=("z", "y"), default="z",
-                    help="up axis written to the file (STL convention is z)")
+    ap.add_argument("--up", choices=("z", "y"), default="y",
+                    help="up axis written to the file. y (default) faces the sign toward GitHub viewer's opening camera; z is the usual STL convention")
     a = ap.parse_args(argv)
 
     mesh = build_scene()
