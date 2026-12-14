@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<!-- Local copy of GitHub's viewscreen STL page (markup as served at
+     viewscreen.githubusercontent.com/markdown/stl). It loads GitHub's real
+     3dMarkdown bundle; data-github-hostname="github.localhost" makes that
+     bundle accept data from a parent page served on 127.0.0.1. -->
+<html data-color-mode="light" data-dark-theme="dark" data-light-theme="light">
+<head>
+  <title>Render</title>
+  <script>
+    // Harness-only: ?h=N enlarges the viewport so the same framing renders
+    // with more pixels (GitHub's viewer always renders at pixel ratio 1).
+    const h = new URLSearchParams(location.search).get("h");
+    if (h) document.write(`<style>#solid-viewer{height:${+h}px!important}</style>`);
+  </script>
+  <script src="https://viewscreen.githubusercontent.com/static/assets/3dMarkdown-20b4b27cacbfaf2217dc.js" type="text/javascript"></script>
+  <link rel="stylesheet" href="https://viewscreen.githubusercontent.com/static/assets/3d-20b4b27cacbfaf2217dc.css"/>
+</head>
+<body class="is-embedded" data-render-url="//viewscreen.githubusercontent.com" data-github-hostname="github.localhost"
+  data-deploy-env="development" data-client-timeout-attempts="30">
+  <div class="render-shell js-render-shell">
+    <button id="auto-rotation-button" class="btn btn-sm" aria-label="Toggle auto-rotation"></button>
+    <div role="radiogroup" aria-label="View mode" class="js-view-modes BtnGroup view-modes-panel">
+      <label class="js-view-mode-item BtnGroup-item btn btn-sm selected"><input name="view-mode" type="radio" value="solid" checked>Solid</label>
+      <label class="js-view-mode-item BtnGroup-item btn btn-sm"><input name="view-mode" type="radio" value="normal">Surface Angle</label>
+      <label class="js-view-mode-item BtnGroup-item btn btn-sm"><input name="view-mode" type="radio" value="wireframe">Wireframe</label>
+    </div>
+    <div class="render-info"><div class="js-viewer-health render-health"><span class="symbol">&#8854;</span><span class="js-message message"></span></div></div>
+    <div id="solid-viewer" class="render-viewport" tabindex="1"></div>
+  </div>
+</body>
+</html>

@@ -29,11 +29,16 @@ import math
 import sys
 from pathlib import Path
 
-QUANT = 60  # output units per scene unit. Large on purpose: GitHub's viewer
-# draws a fixed <=1000-unit dark wireframe floor grid under the model, so at
-# this scale (radius ~1650 units) the grid shrinks to a patch hidden under the
-# plinth. Kept below radius ~1890 so the whole model stays inside the viewer's
-# 10000-unit far clipping plane (camera sits ~4.3 radii away).
+# Output scale and precision. GitHub's viewer uses a fixed near plane of 0.01
+# file units, so depth-buffer precision near the model is roughly
+# (4.3 * radius)^2 / (0.01 * 2^24) file units: it gets worse as the model gets
+# bigger in file units. At SCALE = 2 (radius ~55 units) that is ~0.16 scene
+# units, fine enough to keep the inner neon tube (0.3 in front of the outer
+# tube) and the dark backdrop from z-fighting. One decimal = 0.05 precision.
+# (A large scale would also shrink the viewer's fixed 10-unit floor grid, but
+# it breaks depth sorting, so the grid stays: sparse lines ~5 units apart.)
+SCALE = 2
+COORD_DECIMALS = 1
 
 
 # --------------------------------------------------------------------------
@@ -197,7 +202,7 @@ class Mesh:
             A, B = rings[i], rings[i + 1]
             for k in range(sides):
                 kk = (k + 1) % sides
-                self.quad(A[k], B[k], B[kk], A[kk])
+                self.quad(A[k], A[kk], B[kk], B[k])  # outward: viewer culls back faces
 
     def ridge(self, cx, cy, z, length, width, h, yaw=0.0):
         """Shallow gable strip lying on the ground (crosswalk stripe). A flat
@@ -538,6 +543,18 @@ def fmt_n(v):
     return "0" if s in ("", "-0", "-") else s
 
 
+def fmt_c(v):
+    """Shortest text for a rounded coordinate: 12.0 -> 12, 0.5 -> .5, -0.5 -> -.5"""
+    s = f"{v:.{COORD_DECIMALS}f}"
+    if "." in s:
+        s = s.rstrip("0").rstrip(".")
+    if s.startswith("0."):
+        s = s[1:]
+    elif s.startswith("-0."):
+        s = "-" + s[2:]
+    return "0" if s in ("", "-0", "-") else s
+
+
 def tilt_points(tris, tilt_deg):
     """Lean the scene back about X so its street-facing front (-Y) points at
     a camera that looks down from tilt_deg above the horizon."""
@@ -588,14 +605,14 @@ def to_stl(tris, up="z", name="plop"):
         for (x, y, z) in tri:
             if up == "y":          # rotate -90 deg about X: (x,y,z)->(x,z,-y)
                 x, y, z = x, z, -y
-            q.append((round(x * QUANT), round(y * QUANT), round(z * QUANT)))
+            q.append(tuple(round(c * SCALE, COORD_DECIMALS) for c in (x, y, z)))
         n = norm(cross(sub(q[1], q[0]), sub(q[2], q[0])))
         if n == (0.0, 0.0, 0.0):
             continue  # collapsed under quantisation
         lines.append(f"facet normal {fmt_n(n[0])} {fmt_n(n[1])} {fmt_n(n[2])}")
         lines.append("outer loop")
         for v in q:
-            lines.append(f"vertex {v[0]} {v[1]} {v[2]}")
+            lines.append(f"vertex {fmt_c(v[0])} {fmt_c(v[1])} {fmt_c(v[2])}")
         lines.append("endloop")
         lines.append("endfacet")
         kept += 1

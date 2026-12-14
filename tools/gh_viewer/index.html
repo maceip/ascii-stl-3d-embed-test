@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<!-- Runs GitHub's real README STL viewer on a local STL so the opening view
+     can be checked before pushing. Serve the repo root on 127.0.0.1 and open
+     http://127.0.0.1:8765/tools/gh_viewer/?w=582  (w = iframe width; GitHub's
+     README column is ~582 px beside the sidebar, wider on big screens). -->
+<html><head><meta charset="utf-8"><title>GitHub STL viewer harness</title>
+<style>body{margin:0;background:#fff;font:12px sans-serif} iframe{border:1px solid #d0d7de;display:block}</style></head>
+<body>
+<iframe id="f" height="500"></iframe>
+<div id="log"></div>
+<script>
+const params = new URLSearchParams(location.search);
+const W = +(params.get("w") || 582);
+const SRC = params.get("stl") || "/plop_shibuya.stl";
+const K = +(params.get("k") || 1);   // render K x larger, shown scaled to the window
+const id = "local-" + Math.random().toString(36).slice(2);
+const f = document.getElementById("f");
+f.width = W * K;
+f.height = 500 * K;
+if (K !== 1) {
+  const s = Math.min(innerWidth / (W * K), 1);
+  f.style.transform = `scale(${s})`;
+  f.style.transformOrigin = "0 0";
+}
+f.src = `child.html?h=${500 * K}#` + id;
+const log = m => document.getElementById("log").textContent = m;
+let stl = null;
+fetch(SRC).then(r => r.text()).then(t => { stl = t; log(`loaded ${SRC}: ${t.length} bytes`); });
+const send = (cmd, payload) => f.contentWindow.postMessage(
+  JSON.stringify({type: "render:cmd", identity: id, body: {cmd, [cmd]: payload}}), "*");
+window.addEventListener("message", e => {
+  let m; try { m = typeof e.data === "string" ? JSON.parse(e.data) : e.data; } catch { return; }
+  if (!m) return;
+  (window.msgs = window.msgs || []).push(JSON.stringify(m).slice(0, 200));
+  if (m.type !== "render") return;
+  if (m.body === "hello") send("ack", {ok: true});
+  if (m.body === "code_rendering_service:markdown:get_data") {
+    const go = () => stl ? send("code_rendering_service:data:ready", {data: stl, width: W * K}) : setTimeout(go, 100);
+    go();
+  }
+  if (m.body === "code_rendering_service:container:get_size") send("code_rendering_service:container:size", {width: W * K});
+});
+</script>
+</body></html>
