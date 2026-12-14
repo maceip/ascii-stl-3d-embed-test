@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
 """
-Headless Blender generator for a <480 KB minified ASCII STL GitHub README block.
+Headless Blender generator (Path A: font-extruded sign, optional depth-map relief)
+for a <470 KiB minified ASCII STL GitHub README block. Needs a blackletter font;
+for the zero-dependency procedural version use gen_plop_stl.py.
 
 Usage:
   blender -b -P build_plop_shibuya.py -- \
       --font ./UnifrakturMaguntia.ttf \
       --text "PLOP" \
       --out ./plop_shibuya.stl \
-      --max-kb 475
+      --max-kb 470
 
 Optional heightmap displacement on the street/facade base:
   blender -b -P build_plop_shibuya.py -- \
@@ -20,6 +22,10 @@ import argparse
 import math
 import os
 import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from gen_plop_stl import to_stl  # shared integer-quantised minified writer
+
 import bpy
 import bmesh
 from mathutils import Vector, Matrix
@@ -33,7 +39,9 @@ def parse_args():
     p.add_argument("--text", type=str, default="PLOP", help="Signage text (e.g. PLOP or ПЛОП)")
     p.add_argument("--heightmap", type=str, default="", help="Optional grayscale depth map PNG/EXR")
     p.add_argument("--out", type=str, default="plop_shibuya.stl", help="Output ASCII STL path")
-    p.add_argument("--max-kb", type=int, default=475, help="Hard ceiling in KiB (1024-byte blocks)")
+    p.add_argument("--max-kb", type=float, default=470, help="Hard ceiling in KiB (1024-byte blocks)")
+    p.add_argument("--up", choices=("z", "y"), default="z", help="Up axis written to the STL")
+    p.add_argument("--relief-faces", type=int, default=1500, help="Target triangle count for --heightmap relief")
     p.add_argument("--canyon-faces", type=int, default=2400, help="Target triangle count for architecture")
     p.add_argument("--sign-faces", type=int, default=2500, help="Target triangle count for neon sign")
     return p.parse_args(argv)
@@ -77,19 +85,12 @@ def add_bm_frustum(bm: bmesh.types.BMesh, center: tuple, r1: float, r2: float, d
     )
 
 
-def build_procedural_canyon(heightmap_path: str = "") -> bpy.types.Object:
+def build_procedural_canyon() -> bpy.types.Object:
     """Builds the Shibuya corner block, recessed mullions, scramble crossings, spinners, and rain."""
     bm = bmesh.new()
 
     # 1. Street bed + corner sidewalk apron
-    if heightmap_path and os.path.isfile(heightmap_path):
-        # Subdivided relief base if user supplies a depth map
-        bmesh.ops.create_grid(
-            bm, x_segments=96, y_segments=96, size=18.0,
-            matrix=Matrix.Translation(Vector((0.0, 0.0, 0.0)))
-        )
-    else:
-        add_bm_box(bm, (0.0, 0.0, -0.35), (36.0, 32.0, 0.7))
+    add_bm_box(bm, (0.0, 0.0, -0.35), (36.0, 32.0, 0.7))
 
     add_bm_box(bm, (0.0, 5.8, 0.18), (22.0, 17.5, 0.36))
 
@@ -163,16 +164,33 @@ def build_procedural_canyon(heightmap_path: str = "") -> bpy.types.Object:
         add_bm_box(bm, (rx, ry, rz), (0.045, 0.045, 1.2), yaw=0.22)
 
     canyon_obj = new_mesh_obj("ShibuyaCanyon", bm)
-
-    if heightmap_path and os.path.isfile(heightmap_path):
-        tex = bpy.data.textures.new("DepthTex", type="IMAGE")
-        tex.image = bpy.data.images.load(heightmap_path)
-        disp = canyon_obj.modifiers.new("DepthDisplace", type="DISPLACE")
-        disp.texture = tex
-        disp.strength = 2.2
-        disp.mid_level = 0.5
-
     return canyon_obj
+
+
+def build_relief(heightmap_path: str):
+    """Optional depth-map bas-relief: a separate subdivided plane standing
+    upright behind the street (facing -Y) and displaced by the depth map, so
+    the displacement never touches the procedural boxes."""
+    if not (heightmap_path and os.path.isfile(heightmap_path)):
+        if heightmap_path:
+            sys.exit(f"[ERROR] --heightmap file not found: {heightmap_path}")
+        return None
+    bm = bmesh.new()
+    bmesh.ops.create_grid(
+        bm, x_segments=96, y_segments=96, size=18.0,
+        matrix=Matrix.Translation(Vector((0.0, 16.0, 18.0))) @ Matrix.Rotation(math.radians(90.0), 4, "X"),
+        calc_uvs=True,
+    )
+    relief = new_mesh_obj("DepthRelief", bm)
+    tex = bpy.data.textures.new("DepthTex", type="IMAGE")
+    tex.image = bpy.data.images.load(heightmap_path)
+    tex.extension = "EXTEND"
+    disp = relief.modifiers.new("DepthDisplace", type="DISPLACE")
+    disp.texture = tex
+    disp.texture_coords = "UV"
+    disp.strength = -2.2  # near (bright) pixels pushed toward the viewer at -Y
+    disp.mid_level = 0.0
+    return relief
 
 
 def build_neon_sign(font_path: str, text: str, target_faces: int) -> bpy.types.Object:
@@ -181,15 +199,13 @@ def build_neon_sign(font_path: str, text: str, target_faces: int) -> bpy.types.O
       - Outer glass tube: wide round bevel profile sitting proud of the truss
       - Inner core filament: narrow forward-offset curve to create blackletter inline neon depth
     """
-    vfont = None
-    if font_path and os.path.isfile(font_path):
-        vfont = bpy.data.fonts.load(font_path)
-    else:
-        print(
-            "[WARN] No --font provided or file missing; using Blender built-in font. "
-            "Pass --font /path/to/UnifrakturMaguntia.ttf or a Vyaz/Fraktur .ttf for authentic blackletter.",
-            file=sys.stderr,
+    if not (font_path and os.path.isfile(font_path)):
+        sys.exit(
+            f"[ERROR] --font not found: {font_path!r}. Pass a blackletter .ttf/.otf "
+            "(e.g. UnifrakturMaguntia.ttf). Blender's built-in sans would not match the reference; "
+            "gen_plop_stl.py needs no font."
         )
+    vfont = bpy.data.fonts.load(font_path)
 
     objs = []
     # Layer 0: Outer thick neon glass envelope | Layer 1: Proud inner filament tube
@@ -201,8 +217,7 @@ def build_neon_sign(font_path: str, text: str, target_faces: int) -> bpy.types.O
     for name, extrude, bevel_depth, bevel_res, y_offset in specs:
         curve = bpy.data.curves.new(name=name, type="FONT")
         curve.body = text
-        if vfont:
-            curve.font = vfont
+        curve.font = vfont
         curve.align_x = "CENTER"
         curve.align_y = "BOTTOM"
         curve.size = 5.4
@@ -280,78 +295,61 @@ def apply_canyon_decimation(canyon_obj: bpy.types.Object, target_faces: int):
         collapse.ratio = max(0.05, target_faces / float(current_tris))
 
 
-def fmt(val: float, decimals: int = 2) -> str:
-    s = f"{val:.{decimals}f}".rstrip("0").rstrip(".")
-    return "0" if s in ("", "-0") else s
-
-
-def serialize_minified_ascii_stl(objects: list[bpy.types.Object], decimals: int = 2) -> tuple[str, int]:
-    """
-    Extracts evaluated world-space triangles from objects and formats the tightest
-    valid ASCII STL representation accepted by GitHub's viewscreen Three.js loader.
-    """
+def collect_world_tris(objects):
+    """Evaluated, world-space triangles of the given objects."""
     deps = bpy.context.evaluated_depsgraph_get()
-    lines = ["solid plop"]
-    tri_count = 0
-
+    tris = []
     for obj in objects:
         eval_obj = obj.evaluated_get(deps)
         mesh = eval_obj.to_mesh()
         mesh.calc_loop_triangles()
         mat = eval_obj.matrix_world
-        verts = mesh.vertices
-
         for tri in mesh.loop_triangles:
-            v0 = mat @ verts[tri.vertices[0]].co
-            v1 = mat @ verts[tri.vertices[1]].co
-            v2 = mat @ verts[tri.vertices[2]].co
-            n = (v1 - v0).cross(v2 - v0)
-            if n.length_squared < 1e-12:
-                continue
-            n.normalize()
-
-            lines.append(f"facet normal {fmt(n.x, decimals)} {fmt(n.y, decimals)} {fmt(n.z, decimals)}")
-            lines.append("outer loop")
-            lines.append(f"vertex {fmt(v0.x, decimals)} {fmt(v0.y, decimals)} {fmt(v0.z, decimals)}")
-            lines.append(f"vertex {fmt(v1.x, decimals)} {fmt(v1.y, decimals)} {fmt(v1.z, decimals)}")
-            lines.append(f"vertex {fmt(v2.x, decimals)} {fmt(v2.y, decimals)} {fmt(v2.z, decimals)}")
-            lines.append("endloop")
-            lines.append("endfacet")
-            tri_count += 1
-
+            tris.append(tuple(tuple(mat @ mesh.vertices[i].co) for i in tri.vertices))
         eval_obj.to_mesh_clear()
+    return tris
 
-    lines.append("endsolid plop\n")
-    return "\n".join(lines), tri_count
+
+def serialize(objects, up):
+    text, kept = to_stl(collect_world_tris(objects), up=up)
+    return text, kept
 
 
 def main():
     args = parse_args()
-    max_bytes = args.max_kb * 1024
+    max_bytes = int(args.max_kb * 1024)
 
     reset_scene()
-    canyon = build_procedural_canyon(args.heightmap)
+    canyon = build_procedural_canyon()
     apply_canyon_decimation(canyon, args.canyon_faces)
-    sign = build_neon_sign(args.font, args.text, args.sign_faces)
+    objects = [canyon]
+    relief = build_relief(args.heightmap)
+    if relief is not None:
+        apply_canyon_decimation(relief, args.relief_faces)
+        objects.append(relief)
+    objects.append(build_neon_sign(args.font, args.text, args.sign_faces))
 
-    # Ratchet decimation down automatically if ASCII byte size exceeds --max-kb
-    stl_text, tris = serialize_minified_ascii_stl([canyon, sign], decimals=2)
+    # Ratchet decimation down until the ASCII text fits under --max-kb
+    stl_text, tris = serialize(objects, args.up)
     attempt = 0
-    while len(stl_text.encode("ascii")) > max_bytes and attempt < 6:
+    while len(stl_text) > max_bytes and attempt < 8:
         attempt += 1
-        over_ratio = max_bytes / float(len(stl_text.encode("ascii"))) * 0.94
-        for obj in (canyon, sign):
-            mod = obj.modifiers.get("Ratchet") or obj.modifiers.new("Ratchet", type="DECIMATE")
-            mod.decimate_type = "COLLAPSE"
-            mod.ratio = mod.ratio * over_ratio if attempt > 1 else over_ratio
-        stl_text, tris = serialize_minified_ascii_stl([canyon, sign], decimals=2)
+        over = max_bytes / float(len(stl_text)) * 0.94
+        for obj in objects:
+            mod = obj.modifiers.get("Ratchet")
+            if mod is None:
+                mod = obj.modifiers.new("Ratchet", type="DECIMATE")
+                mod.decimate_type = "COLLAPSE"
+                mod.ratio = 1.0
+            mod.ratio = max(0.02, mod.ratio * over)
+        stl_text, tris = serialize(objects, args.up)
+    if len(stl_text) > max_bytes:
+        sys.exit(f"[ERROR] still {len(stl_text) / 1024:.1f} KiB after {attempt} ratchets (limit {args.max_kb} KiB)")
 
     out_abs = os.path.abspath(args.out)
     with open(out_abs, "w", encoding="ascii") as f:
         f.write(stl_text)
-
-    kb = len(stl_text.encode("ascii")) / 1024.0
-    print(f"[OK] Wrote {out_abs} | {tris} triangles | {kb:.1f} KiB (limit: {args.max_kb} KiB)")
+    print(f"[OK] Wrote {out_abs} | {tris} triangles | {len(stl_text) / 1024:.1f} KiB (limit: {args.max_kb} KiB)")
 
 
 if __name__ == "__main__":

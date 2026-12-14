@@ -1,0 +1,64 @@
+"""
+Headless preview of a generated STL from roughly the reference photo's
+street-level camera, shaded like GitHub's viewer (one matte slate material,
+light from the camera).
+
+  /Applications/Blender.app/Contents/MacOS/Blender -b -P render_preview.py -- \
+      plop_shibuya.stl preview.png [--up z|y] [--view street|sign|orbit]
+"""
+import math
+import sys
+
+import bpy
+from mathutils import Vector
+
+argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+stl_path, out_path = argv[0], argv[1]
+up = argv[argv.index("--up") + 1] if "--up" in argv else "z"
+view = argv[argv.index("--view") + 1] if "--view" in argv else "street"
+
+bpy.ops.wm.read_factory_settings(use_empty=True)
+bpy.ops.wm.stl_import(filepath=stl_path, up_axis="Y" if up == "y" else "Z", forward_axis="NEGATIVE_Z" if up == "y" else "Y")
+obj = bpy.context.selected_objects[0]
+
+# Bounds in world space (generator writes 1/20-unit integers)
+pts = [obj.matrix_world @ Vector(c) for c in obj.bound_box]
+lo = Vector((min(p.x for p in pts), min(p.y for p in pts), min(p.z for p in pts)))
+hi = Vector((max(p.x for p in pts), max(p.y for p in pts), max(p.z for p in pts)))
+size = hi - lo
+scale = 20.0 if size.length > 300 else 1.0  # back to scene units for camera placement
+
+scene = bpy.context.scene
+cam_data = bpy.data.cameras.new("cam")
+cam = bpy.data.objects.new("cam", cam_data)
+scene.collection.objects.link(cam)
+scene.camera = cam
+if view == "street":
+    cam_data.lens = 14
+    cam.location = Vector((1.5, -30.0, 2.2)) * scale
+    target = Vector((2.0, 10.0, 19.0)) * scale
+elif view == "sign":
+    cam_data.lens = 35
+    cam.location = Vector((0.0, -22.0, 24.0)) * scale
+    target = Vector((0.0, 6.0, 25.0)) * scale
+else:
+    cam_data.lens = 24
+    cam.location = Vector((-55.0, -75.0, 45.0)) * scale
+    target = Vector((0.0, 8.0, 14.0)) * scale
+cam.rotation_euler = (target - cam.location).to_track_quat("-Z", "Y").to_euler()
+cam_data.clip_end = 10000 * scale
+
+scene.render.engine = "BLENDER_WORKBENCH"
+shading = scene.display.shading
+shading.light = "STUDIO"
+shading.color_type = "SINGLE"
+shading.single_color = (0.36, 0.42, 0.52)
+shading.show_cavity = False
+world = bpy.data.worlds.new("w")
+scene.world = world
+world.color = (0.05, 0.05, 0.06)
+scene.render.resolution_x = 1360
+scene.render.resolution_y = 765
+scene.render.filepath = out_path
+bpy.ops.render.render(write_still=True)
+print(f"[preview] wrote {out_path}")
